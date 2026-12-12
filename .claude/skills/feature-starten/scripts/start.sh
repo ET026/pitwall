@@ -98,7 +98,8 @@ merged() {
 }
 
 # Vult aan wat ontbreekt en laat staan wat er al is. Alles wordt eerst ernaast klaargezet en
-# dan in een keer verplaatst. Zo blijft er na een onderbreking nooit iets half achter.
+# dan in een keer verplaatst. Zo blijft er na een onderbreking niets half achter. Alleen npm ci
+# kan dat niet, dus een onvolledige node_modules melden we.
 prepare() {
     local path=$1 port=$2 db=$3 env="$main/web/.env" tmp
     tmp=$(git -C "$path" rev-parse --absolute-git-dir)/pitwall-tmp
@@ -132,18 +133,22 @@ prepare() {
         (cd "$path" && cargo clean --quiet --workspace --target-dir "$tmp/target")
         mv "$tmp/target" "$path/target"
     fi
-    # npm schrijft dit bestand als laatste, dus zonder is een installatie niet afgemaakt.
-    if [ ! -f "$path/web/node_modules/.package-lock.json" ]; then
-        rm -rf "$path/web/node_modules"
-        if [ -d "$main/web/node_modules" ] && cmp -s "$main/web/package-lock.json" "$path/web/package-lock.json"; then
+    if [ ! -d "$path/web/node_modules" ]; then
+        if npm_complete "$main" && cmp -s "$main/web/package-lock.json" "$path/web/package-lock.json"; then
             clone "$main/web/node_modules" "$tmp/node_modules"
             mv "$tmp/node_modules" "$path/web/node_modules"
         else
             (cd "$path/web" && npm ci --silent)
         fi
+    elif ! npm_complete "$path"; then
+        # Niet zelf weghalen: misschien is npm hier op dit moment nog bezig.
+        echo "LET OP: $path/web/node_modules is niet af. Is er geen npm meer bezig, draai daar dan npm ci." >&2
     fi
     rm -rf "$tmp"
 }
+
+# npm schrijft dit bestand als laatste, dus zonder is een installatie niet afgemaakt.
+npm_complete() { [ -f "$1/web/node_modules/.package-lock.json" ]; }
 
 # Een worktree met de database van de hoofdmap is gevaarlijk: migrate:fresh zou die wissen.
 uses_db() { grep -qE "^DATABASE_URL=.*/$2([?\"']|\$)" "$1"; }

@@ -12,16 +12,16 @@ busy_file=$gitdir/pitwall-review-bezig
 if [ "${1:-}" = --gedaan ]; then
     shift
     [ $# -gt 0 ] || { echo "FOUT: noem welke review gelukt is: code, security of allebei" >&2; exit 1; }
-    [ -f "$busy_file" ] || { echo "FOUT: er loopt geen review" >&2; exit 1; }
     for kind in "$@"; do
         case $kind in
             code | security) ;;
             *) echo "FOUT: onbekende review '$kind', kies code of security" >&2; exit 1 ;;
         esac
+        [ -f "$busy_file-$kind" ] || { echo "FOUT: er loopt geen review '$kind'" >&2; exit 1; }
     done
     for kind in "$@"; do
-        cp "$busy_file" "$done_file-$kind"
-        echo "$kind: gereviewd tot en met $(git rev-parse --short "$(cat "$busy_file")")"
+        mv "$busy_file-$kind" "$done_file-$kind"
+        echo "$kind: gereviewd tot en met $(git rev-parse --short "$(cat "$done_file-$kind")")"
     done
     exit 0
 fi
@@ -57,15 +57,23 @@ security_range=$(range_for security)
 # 'top' maakt de paden onafhankelijk van de map waarin de review draait.
 paths=(':(top)' ':(top,exclude)Cargo.lock' ':(top,exclude)web/package-lock.json')
 files=$(changed "$code_range" -- "${paths[@]}")
-code=$(printf '%s\n' "$files" | grep -vE '^$|^(docs/|LICENSE)|^[^.].*\.md$' || true)
+security_files=$(changed "$security_range")
 
-# De securityreview is veruit de duurste. Dit zijn de bestanden waar hij niets te zoeken heeft:
-# documentatie, styling, afbeeldingen en de puntenlogica, die geen invoer van buiten ziet.
-# Al het andere telt mee, ook wat we nog niet kennen. Vergeten kost dan geld, geen lek.
-harmless='\.(md|css|png|jpe?g|gif|webp|ico)$|^LICENSE$|^crates/domain/(src|tests)/.*\.rs$'
-risky=$(changed "$security_range" | grep -vE "^\$|$harmless" || true)
+# Documentatie herkennen we aan de naam, niet aan .md: SKILL.md, AGENTS.md en CLAUDE.md zijn
+# instructies die een agent uitvoert, en dus net zo goed code.
+docs='^docs/.*\.(md|png|jpe?g|gif|webp|svg)$|^([^./][^/]*/)*(README|LICENSE|CONTRIBUTING|CHANGELOG|SECURITY|CODE_OF_CONDUCT)(\.md)?$'
 
-git rev-parse HEAD >"$busy_file"
+# De securityreview is veruit de duurste. Hij heeft niets te zoeken in styling, afbeeldingen en
+# de puntenlogica, die geen invoer van buiten ziet. De rest van crates/domain telt wel mee: daar
+# zit straks wat spelers insturen en tot wanneer dat mag.
+# Wat we niet kennen telt ook mee. Iets vergeten kost dan geld, geen lek.
+harmless='\.(css|png|jpe?g|gif|webp|ico)$|^crates/domain/(tests/.*|src/rules/.*|src/score_calculator)\.rs$'
+
+code=$(printf '%s\n' "$files" | grep -vE "^\$|$docs" || true)
+risky=$(printf '%s\n' "$security_files" | grep -vE "^\$|$docs|$harmless" || true)
+
+# Alleen wat hieronder als nodig wordt genoemd, kan straks als gedaan worden gemarkeerd.
+rm -f "$busy_file"-*
 
 if [ -z "$code" ]; then
     echo "codereview: overslaan, er is geen nieuwe code"
@@ -74,6 +82,7 @@ else
     printf 'codereview: medium %s --' "$code_range"
     printf " '%s'" "${paths[@]}"
     echo
+    git rev-parse HEAD >"$busy_file-code"
 fi
 
 echo
@@ -82,4 +91,5 @@ if [ -z "$risky" ]; then
 else
     printf '%s\n' "$risky" | sed 's/^/  /'
     echo "securityreview: $security_range"
+    git rev-parse HEAD >"$busy_file-security"
 fi

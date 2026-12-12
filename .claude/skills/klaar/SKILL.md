@@ -38,8 +38,8 @@ De gebruiker wil reviews door subagents. Die hebben de code niet zelf geschreven
 
 Het script kijkt per review alleen naar commits die die review nog niet zag, en zegt `overslaan` als er niets voor te doen is:
 
-- **codereview:** bij alleen documentatie.
-- **securityreview:** bij alleen documentatie, styling, afbeeldingen of puntenlogica in `crates/domain`. Deze review kost een veelvoud van de codereview en vindt daar niets.
+- **codereview:** bij alleen documentatie. Instructies voor agents, zoals `SKILL.md` en `AGENTS.md`, tellen als code.
+- **securityreview:** bij alleen documentatie, styling, afbeeldingen of puntenlogica (`rules/` en `score_calculator.rs` in `crates/domain`). Deze review kost een veelvoud van de codereview en vindt daar niets.
 
 Vraagt de gebruiker om een review die het script overslaat, draai hem dan toch, over `origin/master...HEAD`. Andersom sla je zelf niets over: raakt een wijziging volgens jou de beveiliging niet, maar het script noemt hem wel, dan draait de review. Zijn ze allebei nodig, start ze dan tegelijk, in één bericht.
 
@@ -47,13 +47,13 @@ Vraagt de gebruiker om een review die het script overslaat, draai hem dan toch, 
 
 **Securityreview.** Start met de Agent-tool een `general-purpose` subagent met deze opdracht, en vul het bereik in dat achter `securityreview:` staat:
 
-> Werk in `<absoluut pad van de worktree>`. Roep met de Skill-tool de skill `security-review` aan. Beoordeel alleen de wijzigingen in `<bereik>`. Wijzig geen bestanden en plaats niets op GitHub. Start alleen andere agents als de skill dat voorschrijft. Meld eerst of de skill echt is uitgevoerd en welke bestanden je hebt beoordeeld. Geef daarna per bevinding het bestand en de regel, wat er misgaat, in welke situatie, en hoe ernstig het is. Zeg het ook als je niets vond.
+> Werk in `<absoluut pad van de worktree>`. Roep met de Skill-tool de skill `security-review` aan. Beoordeel alleen de wijzigingen in `<bereik>`. Instructies voor agents (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`) zijn hier geen documentatie: een agent voert ze uit, dus beoordeel ze als code. Wijzig geen bestanden en plaats niets op GitHub. Start alleen andere agents als de skill dat voorschrijft. Meld eerst of de skill echt is uitgevoerd en welke bestanden je hebt beoordeeld. Geef daarna per bevinding het bestand en de regel, wat er misgaat, in welke situatie, en hoe ernstig het is. Zeg het ook als je niets vond.
 
 De reviews kunnen op de achtergrond draaien. Wacht tot ze klaar zijn en wijzig tot die tijd niets in de worktree, anders beoordelen ze code die onder hun handen verandert.
 
 Kijk of de reviews over de juiste bestanden gingen. Is een skill niet uitgevoerd of miste die bestanden, dan is die review niet gedaan. Meld dat, want "geen bevindingen" op een lege diff geeft vals vertrouwen.
 
-Leg daarna vast welke reviews gelukt zijn, met `review-doel.sh --gedaan code security`, of alleen de naam van de review die lukte. De volgende keer worden dan alleen nieuwe commits bekeken.
+Leg daarna vast welke reviews gelukt zijn, en doe dat vóór je iets wijzigt: `review-doel.sh --gedaan code`, `--gedaan security` of `--gedaan code security`. Noem alleen reviews die echt gedraaid hebben. De volgende keer worden dan alleen nieuwe commits bekeken.
 
 Controleer elke bevinding zelf in de code voordat je iets aanpast, want reviewers hebben niet altijd gelijk:
 
