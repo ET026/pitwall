@@ -2,7 +2,7 @@ name: CI
 
 on:
     push:
-        branches: [main, master, 0.x]
+        branches: [master]
     pull_request:
 
 permissions:
@@ -32,8 +32,6 @@ jobs:
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
-            # Override .cargo/config.toml's shared local build-dir for rust-cache...
-            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
         steps:
             - uses: actions/checkout@v7
@@ -43,21 +41,24 @@ jobs:
                   components: rustfmt, clippy
 
             - name: Check formatting
-              run: cargo fmt --check
+              run: cargo fmt --all --check
 
             - uses: Swatinem/rust-cache@v2
               with:
                   cache-on-failure: true
 
             - name: Lint
-              run: cargo clippy --all-targets -- -D warnings
+              run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
             - name: Test
-              run: cargo test
+              run: cargo test --workspace --locked
 
     frontend:
         name: Frontend
         runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: web
         steps:
             - uses: actions/checkout@v7
 
@@ -65,6 +66,7 @@ jobs:
               with:
                   node-version: 24
                   cache: npm
+                  cache-dependency-path: web/package-lock.json
 
             - name: Install dependencies
               run: npm ci

@@ -1,4 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/domain"]
-# After `laravel new web --rust`, add "web" here.
+members = ["crates/domain", "web"]
+
+# Cargo only reads profiles from the workspace root, so web's profiles live here.
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
