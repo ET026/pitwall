@@ -19,6 +19,8 @@ All predictions for a race weekend lock at the start of FP1, the first session o
 ## Consequences
 
 - One deadline per weekend is simple to explain and to enforce.
+- A sprint weekend has two races (ADR-004). The predictions for both lock at the start of FP1.
+- The prices of a league lock at the same moment (ADR-001).
 - The lock time depends on the session schedule from external data. Open questions for Phase 3:
   - What happens if OpenF1 has the wrong time?
   - What happens if FP1 is delayed or cancelled? Do we lock at the scheduled time or the actual time?

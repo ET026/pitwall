@@ -12,7 +12,7 @@ One install can host several leagues. League A can give +10 for "correct winner"
 We also need to:
 
 - explain a score ("why did I get 23 points for Monza?")
-- handle changes after a race has been scored: the admin changing points, or a penalty changing the result
+- handle changes: the admin changing points during the season, or a penalty changing the result of a race that was already scored
 
 ## Decision
 
@@ -24,6 +24,16 @@ The work is split into three responsibilities:
 
 The breakdown is stored per user per race: who, which rule, which hits, and how many points.
 
+### The catalog of rules is an enum
+
+`Rule` is an enum with one variant per rule. Each rule has a stable identifier, such as `correct_winner`, which is what the database stores. Renaming a variant in code must not change its identifier.
+
+### Prices lock together with the predictions
+
+A league's prices for a race weekend lock at the start of FP1, the same moment as the predictions (ADR-002). A change after that counts from the next weekend.
+
+Reason: admins usually play in their own league. Between qualifying and the race, an admin already knows whether their qualifying guess was right. Raising the price of that rule at that moment would decide the league.
+
 ## Alternatives considered
 
 - **The rule knows its own points** (`CorrectWinner::new(10)`). Rejected for three reasons:
@@ -31,18 +41,16 @@ The breakdown is stored per user per race: who, which rule, which hits, and how 
   - A failing test could mean either the judging logic is wrong or the points were passed in wrong.
   - Repricing a race would mean running the rules again.
 - **The rule returns a bool.** Rejected because it can't express more than one hit, as in "top 3, wrong position" hitting 3 times.
+- **A `Rule` trait with a list of trait objects.** Rejected because a rule that is missing from the list fails silently. Rules have no data of their own and live in our code anyway, so an enum loses nothing, and the compiler points out every place that has to handle a new rule.
+- **Price changes apply to every race of the season.** Rejected because an admin could change the standings after the fact.
+- **Price changes apply to races that haven't been scored yet.** Rejected because it leaves the gap between qualifying and the race open.
 
 ## Consequences
 
-- Adding a rule changes zero lines in ScoreCalculator.
-  - Still open: where the catalog of rules is registered (question 4).
-  - Still open: a new rule can need new prediction fields, such as a pole sitter guess (question 2).
+- Adding a rule changes zero lines in ScoreCalculator. It can need a new prediction field, see ADR-004.
 - Rules can be unit tested without any points.
-- **Price change** (admin changes +10 to +15): repricing the stored hits is enough. The rules don't run again.
-- **Fact change** (a penalty changes the result): the rules must run again on the corrected result.
-- **Retroactive policy for v1:** TODO, decide one fixed behavior:
-  - [ ] Price changes apply to all past races in the season
-  - [ ] Price changes apply only to races that haven't been scored yet
-
-  Reason: ...
+- **Price change** (admin changes +10 to +15): never touches a weekend that is already locked, so a scored race is never repriced.
+- **Fact change** (a penalty changes the result): the rules run again on the corrected result, with the prices that applied when that weekend locked.
+- For every race we must be able to find the prices that applied at the lock. Overwriting the settings of a league is therefore not enough.
+- A rule that is turned on before FP1 applies to that weekend. Players who already predicted can still add the missing guess until the lock. Without a guess there is no hit.
 - Later, not in v1: jokers, combo multiplier, double points races. These should fit into ScoreCalculator plus new data, without touching the rules. If adding them requires changing a rule, revisit this ADR.
