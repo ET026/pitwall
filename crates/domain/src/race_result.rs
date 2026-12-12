@@ -41,8 +41,11 @@ pub enum Finish {
 pub struct Classification(BTreeMap<DriverId, Finish>);
 
 impl Classification {
-    /// The drivers can be in any order. An incomplete result is an error, because scoring it would
-    /// quietly give players too few points.
+    /// The drivers can be in any order. Include the ones who were not classified.
+    ///
+    /// A missing position and a list of fewer than three drivers are errors, because scoring an
+    /// incomplete top three would quietly give players too few points. Other missing drivers can't
+    /// be noticed here: whoever imports a result has to compare it with the drivers who took part.
     pub fn new(
         finishes: impl IntoIterator<Item = (DriverId, Finish)>,
     ) -> Result<Self, InvalidClassification> {
@@ -51,6 +54,10 @@ impl Classification {
             if by_driver.insert(driver, finish).is_some() {
                 return Err(InvalidClassification::DuplicateDriver(driver));
             }
+        }
+
+        if by_driver.len() < 3 {
+            return Err(InvalidClassification::TooFewDrivers(by_driver.len()));
         }
 
         let mut positions: Vec<u8> = by_driver
@@ -66,7 +73,7 @@ impl Classification {
             return Err(InvalidClassification::NobodyClassified);
         }
         for (found, expected) in positions.into_iter().zip(1..) {
-            if found != expected {
+            if usize::from(found) != expected {
                 return Err(InvalidClassification::UnexpectedPosition { expected, found });
             }
         }
@@ -92,9 +99,11 @@ impl Classification {
 pub enum InvalidClassification {
     DuplicateDriver(DriverId),
     NobodyClassified,
+    /// No race has fewer than three drivers, so the rest is missing.
+    TooFewDrivers(usize),
     /// A position is missing or used twice.
     UnexpectedPosition {
-        expected: u8,
+        expected: usize,
         found: u8,
     },
 }
@@ -106,6 +115,7 @@ impl fmt::Display for InvalidClassification {
                 write!(f, "driver {} is in the result more than once", driver.get())
             }
             Self::NobodyClassified => write!(f, "the result has no classified drivers"),
+            Self::TooFewDrivers(found) => write!(f, "the result has only {found} drivers"),
             Self::UnexpectedPosition { expected, found } => {
                 write!(
                     f,
@@ -153,7 +163,9 @@ mod tests {
 
     #[test]
     fn a_driver_who_did_not_take_part_has_no_finish() {
-        let classification = Classification::new([(VER, Position(1))]).unwrap();
+        let classification =
+            Classification::new([(VER, Position(1)), (NOR, Position(2)), (LEC, Position(3))])
+                .unwrap();
 
         assert_eq!(classification.finish_of(HAM), None);
         assert_eq!(classification.position_of(HAM), None);
@@ -173,14 +185,14 @@ mod tests {
     #[test]
     fn a_missing_position_means_the_result_is_incomplete() {
         assert_eq!(
-            Classification::new([(VER, Position(1)), (LEC, Position(3))]),
+            Classification::new([(VER, Position(1)), (LEC, Position(3)), (HAM, Position(4))]),
             Err(InvalidClassification::UnexpectedPosition {
                 expected: 2,
                 found: 3
             })
         );
         assert_eq!(
-            Classification::new([(VER, Position(0)), (NOR, Position(1))]),
+            Classification::new([(VER, Position(0)), (NOR, Position(1)), (LEC, Position(2))]),
             Err(InvalidClassification::UnexpectedPosition {
                 expected: 1,
                 found: 0
@@ -199,12 +211,35 @@ mod tests {
     #[test]
     fn a_result_without_classified_drivers_is_not_a_result() {
         assert_eq!(
-            Classification::new([]),
+            Classification::new([(VER, DidNotStart), (NOR, DidNotStart), (LEC, DidNotFinish)]),
             Err(InvalidClassification::NobodyClassified)
+        );
+    }
+
+    #[test]
+    fn a_result_that_stops_before_the_third_driver_is_incomplete() {
+        assert_eq!(
+            Classification::new([]),
+            Err(InvalidClassification::TooFewDrivers(0))
         );
         assert_eq!(
-            Classification::new([(VER, DidNotStart)]),
-            Err(InvalidClassification::NobodyClassified)
+            Classification::new([(VER, Position(1)), (NOR, Position(2))]),
+            Err(InvalidClassification::TooFewDrivers(2))
         );
+    }
+
+    #[test]
+    fn a_race_can_end_with_fewer_than_three_classified_drivers() {
+        let classification =
+            Classification::new([(VER, Position(1)), (NOR, DidNotFinish), (LEC, DidNotFinish)]);
+
+        assert!(classification.is_ok());
+    }
+
+    #[test]
+    fn the_highest_possible_position_is_not_a_problem() {
+        let drivers = (1..=u8::MAX).map(|n| (DriverId::new(n.into()), Position(n)));
+
+        assert!(Classification::new(drivers).is_ok());
     }
 }
