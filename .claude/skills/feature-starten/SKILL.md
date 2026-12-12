@@ -1,0 +1,46 @@
+---
+name: feature-starten
+description: Start werk aan een GitHub-ticket van Pitwall in een eigen git worktree, met eigen branch, poort en database, zodat meerdere features tegelijk kunnen lopen. Gebruik dit bij "/feature-starten 12", "start ticket 12", "pak ticket 12 op", "begin aan de leaderboard", "maak een worktree voor", of als de gebruiker verder wil met een ticket dat al loopt. Ook met meerdere nummers tegelijk.
+argument-hint: "<ticketnummer> [meer nummers]"
+---
+
+# Feature starten
+
+Elk ticket krijgt een eigen worktree in `.claude/worktrees/`. Zo blijft de hoofdmap schoon en zitten parallelle features elkaar niet in de weg.
+
+Tickets: $ARGUMENTS. Noemt de gebruiker een onderwerp in plaats van een nummer, zoek het ticket dan met `gh issue list --search`. Is er geen ticket, stel dan voor om er een te maken.
+
+## 1. Maak de worktree
+
+```bash
+"$(git rev-parse --show-toplevel)/.claude/skills/feature-starten/scripts/start.sh" <nummer> [<nummer> ...]
+```
+
+Het script vertakt vanaf de nieuwste `origin/master`, kopieert `web/.env` met een eigen poort (8000 + ticketnummer) en database (`pitwall_<nummer>`), en kloont `target` en `node_modules`. Bestaat de worktree al, dan toont het alleen de gegevens en ga je verder waar het werk gebleven was.
+
+Meldt het script `wacht op`, dan is een ticket waar dit van afhangt nog open. Vertel dat en vraag of de gebruiker toch wil beginnen of eerst dat andere ticket wil doen.
+
+## 2. Ga erin
+
+**Eén ticket:** ga met EnterWorktree en `path` naar de map die het script toont. Is de sessie daar al gestart, sla dit dan over. Alle bestanden die je hierna leest of wijzigt, horen in die map. Een pad in de hoofdmap raakt het werk van een ander ticket.
+
+**Meerdere tickets:** één sessie werkt aan één ticket. Blijf waar je bent en geef per ticket het commando voor een nieuw terminalvenster:
+
+```bash
+cd <worktree> && claude "/feature-starten <nummer>"
+```
+
+## 3. Maak een plan
+
+Lees het ticket met reacties, de ADR's die het noemt en de code die je gaat raken. Voor `web/` gelden de regels en skills in `web/AGENTS.md`.
+
+Heeft het ticket het label `decision`, of staan er nog keuzes open die het gedrag bepalen, gebruik dan eerst `doorvragen`.
+
+Geef daarna een kort plan: welke bestanden, welke tests, en hoe elk punt onder "Done when" wordt aangetoond. Dit is ook een leerproject, dus vraag wie er bouwt:
+
+- **Claude bouwt**, en legt de belangrijkste keuzes uit.
+- **De gebruiker bouwt**, en Claude denkt mee en kijkt na zonder de oplossing voor te zeggen.
+
+Bij bouwen: schrijf voor logica in `crates/domain` eerst de test. Houd `crates/domain` vrij van dependencies (ADR-003). Kom je werk tegen dat niet bij het ticket hoort, stel dan een nieuw ticket voor in plaats van het mee te nemen.
+
+Zeg aan het eind dat `/klaar` de volgende stap is.
