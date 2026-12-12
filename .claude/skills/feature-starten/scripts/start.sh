@@ -132,7 +132,9 @@ prepare() {
         (cd "$path" && cargo clean --quiet --workspace --target-dir "$tmp/target")
         mv "$tmp/target" "$path/target"
     fi
-    if [ ! -d "$path/web/node_modules" ]; then
+    # npm schrijft dit bestand als laatste, dus zonder is een installatie niet afgemaakt.
+    if [ ! -f "$path/web/node_modules/.package-lock.json" ]; then
+        rm -rf "$path/web/node_modules"
         if [ -d "$main/web/node_modules" ] && cmp -s "$main/web/package-lock.json" "$path/web/package-lock.json"; then
             clone "$main/web/node_modules" "$tmp/node_modules"
             mv "$tmp/node_modules" "$path/web/node_modules"
