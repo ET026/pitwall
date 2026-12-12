@@ -1,0 +1,9 @@
+[package]
+name = "pitwall-domain"
+version = "0.1.0"
+edition = "2024"
+description = "Pure scoring logic for Pitwall. No framework, no database, no async."
+license = "MIT"
+
+[dependencies]
+# Keep this empty. The domain must not depend on the web framework (see ADR-003).
