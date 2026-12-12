@@ -17,17 +17,19 @@ step() {
     shift 2
     if (cd "$dir" && "$@") >"$logs/$name.log" 2>&1; then
         printf 'OK    %-12s %ss\n' "$name" $((SECONDS - start))
+        return 0
     else
         printf 'FOUT  %-12s %ss\n' "$name" $((SECONDS - start))
         tail -40 "$logs/$name.log" | sed 's/^/      /'
         echo "      volledige log: $logs/$name.log"
         failed=1
+        return 1
     fi
 }
 
 database_ready() {
     local url=${DATABASE_URL:-}
-    [ -n "$url" ] || url=$(sed -nE 's/^DATABASE_URL="?([^"]*)"?$/\1/p' web/.env 2>/dev/null | tail -1)
+    [ -n "$url" ] || url=$(sed -n 's/^DATABASE_URL=//p' web/.env 2>/dev/null | tail -1 | tr -d "\"'")
     if [ -z "$url" ]; then
         echo "Geen DATABASE_URL gevonden. Ontbreekt web/.env in deze worktree?"
         return 1
@@ -39,13 +41,18 @@ database_ready() {
     return 1
 }
 
+# npm ci kost een paar seconden en haalt node_modules onder een draaiende Vite vandaan,
+# dus alleen als de packages niet bij package.json en de lockfile passen.
+npm_hash() { cat web/package.json web/package-lock.json | git hash-object --stdin; }
+npm_current() { [ "$(cat web/node_modules/.pitwall-hash 2>/dev/null)" = "$(npm_hash)" ]; }
+
 rust_tests() { database_ready && cargo test --workspace --locked; }
 
 echo "Valideren: $(git branch --show-current) ($(git rev-parse --short HEAD))"
 step fmt . cargo fmt --all --check
 step clippy . cargo clippy --workspace --all-targets --locked -- -D warnings
 step test . rust_tests
-[ -d web/node_modules ] || step npm-ci web npm ci
+npm_current || { step npm-ci web npm ci && npm_hash >web/node_modules/.pitwall-hash; }
 step types web npm run types:check
 step lint web npm run check
 step build web npm run build

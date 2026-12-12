@@ -4,6 +4,7 @@
 #          review-doel.sh --gedaan   onthoudt dat de laatst getoonde commit gereviewd is
 set -euo pipefail
 
+cd "$(git rev-parse --show-toplevel)"
 gitdir=$(git rev-parse --absolute-git-dir)
 done_file=$gitdir/pitwall-gereviewd
 busy_file=$gitdir/pitwall-review-bezig
@@ -31,7 +32,8 @@ if [ -f "$done_file" ]; then
 fi
 
 # Lockfiles zijn gegenereerd en kunnen duizenden regels lang zijn.
-paths=(. ':(exclude)Cargo.lock' ':(exclude)web/package-lock.json')
+# 'top' maakt de paden onafhankelijk van de map waarin de review draait.
+paths=(':(top)' ':(top,exclude)Cargo.lock' ':(top,exclude)web/package-lock.json')
 files=$(git diff --name-only "$range" -- "${paths[@]}")
 lines=$(git diff --numstat "$range" -- "${paths[@]}" | awk '{n += $1 + $2} END {print n + 0}')
 code=$(printf '%s\n' "$files" | grep -vE '^$|^(docs/|LICENSE)|^[^.].*\.md$' || true)
@@ -49,4 +51,6 @@ level=low
 if [ "$lines" -gt 80 ] || printf '%s\n' "$code" | grep -qE '^(crates|web/src|web/database|\.github)/|\.sh$'; then
     level=medium
 fi
-echo "codereview: $level $range -- . ':(exclude)Cargo.lock' ':(exclude)web/package-lock.json'"
+printf 'codereview: %s %s --' "$level" "$range"
+printf " '%s'" "${paths[@]}"
+echo

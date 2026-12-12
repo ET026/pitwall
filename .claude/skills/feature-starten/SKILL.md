@@ -18,6 +18,8 @@ Tickets: $ARGUMENTS. Noemt de gebruiker een onderwerp in plaats van een nummer, 
 
 Het script vertakt vanaf de nieuwste `origin/master`, kopieert `web/.env` met een eigen poort (8000 + ticketnummer) en database (`pitwall_<nummer>`), en kloont `target` en `node_modules`. Bestaat de worktree al, dan toont het alleen de gegevens en ga je verder waar het werk gebleven was.
 
+De database bestaat nog niet. Wil je de app in de browser zien, draai dan eerst `cargo run -- migrate --force` in `web/` van de worktree, en daarna `npm run dev`. Voor `valideren` is dat niet nodig, want tests maken hun eigen kopie.
+
 Meldt het script `wacht op`, dan is een ticket waar dit van afhangt nog open. Vertel dat en vraag of de gebruiker toch wil beginnen of eerst dat andere ticket wil doen.
 
 ## 2. Ga erin
