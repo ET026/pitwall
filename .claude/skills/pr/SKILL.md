@@ -19,7 +19,7 @@ cat "$(git rev-parse --absolute-git-dir)/pitwall-gevalideerd"; git rev-parse HEA
 - Je staat op een eigen branch, niet op `master`.
 - Alles is gecommit. Zo niet, gebruik dan eerst `klaar`.
 - De twee hashes zijn gelijk. Zo niet, dan is deze commit niet gevalideerd: gebruik eerst `valideren`. Slaagt die niet, open dan geen PR, tenzij de gebruiker een concept-PR wil (`--draft`).
-- Kijk in de diff of er geen wachtwoorden, sleutels, `.env` of echte racedata in zitten. De repo is openbaar, en wat gepusht is, krijg je niet meer echt weg.
+- Kijk in elke commit (`git log -p origin/master..HEAD`) of er geen wachtwoorden, sleutels, `.env` of echte racedata in zitten. De einddiff is niet genoeg: wat een latere commit weghaalt, staat nog in de geschiedenis. De repo is openbaar, en wat gepusht is, krijg je niet meer echt weg.
 
 Is `origin/master` intussen veranderd en geeft dat conflicten, los die dan eerst op met `git merge origin/master` en valideer opnieuw.
 

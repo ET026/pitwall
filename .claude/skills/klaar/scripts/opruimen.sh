@@ -14,8 +14,9 @@ here=$(pwd -P)
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 cd "$main"
 git worktree prune
-branch=$(git for-each-ref --format='%(refname:short)' "refs/heads/*/$nr-*" | head -1)
+branch=$(git for-each-ref --format='%(refname:short)' "refs/heads/*/$nr-*")
 [ -n "$branch" ] || die "geen lokale branch gevonden voor #$nr"
+case $branch in *$'\n'*) die "er zijn meerdere lokale branches voor #$nr, en ze delen een database. Verwijder eerst wat er niet bij hoort:"$'\n'"$branch" ;; esac
 # Leeg als de worktree al eerder is verwijderd.
 path=$(git worktree list --porcelain |
     awk -v b="branch refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0==b{print p}')
@@ -27,7 +28,9 @@ fi
 
 # Na een squash-merge herkent git de branch niet als gemerged. Daarom kijken we of al het
 # lokale werk in de laatste commit van de PR zit. De PR mag verder zijn dan de branch.
-pr=$(gh pr list --head "$branch" --state merged --limit 1 --json number --jq '.[0].number // ""' 2>/dev/null)
+# Een fork kan dezelfde branchnaam hebben, dus die PR's tellen niet mee.
+pr=$(gh pr list --head "$branch" --state merged --json number,isCrossRepository \
+    --jq '[.[] | select(.isCrossRepository | not)][0].number // ""' 2>/dev/null)
 [ -n "$pr" ] || die "er is geen gemergede PR voor $branch"
 git fetch --quiet origin "pull/$pr/head" || die "PR #$pr kan niet worden opgehaald"
 git merge-base --is-ancestor "$branch" FETCH_HEAD || die "$branch heeft commits die niet in PR #$pr zitten"

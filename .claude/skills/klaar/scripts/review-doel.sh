@@ -59,9 +59,19 @@ paths=(':(top)' ':(top,exclude)Cargo.lock' ':(top,exclude)web/package-lock.json'
 files=$(changed "$code_range" -- "${paths[@]}")
 security_files=$(changed "$security_range")
 
-# Documentatie herkennen we aan de naam, niet aan .md: SKILL.md, AGENTS.md en CLAUDE.md zijn
-# instructies die een agent uitvoert, en dus net zo goed code.
-docs='^docs/.*\.(md|png|jpe?g|gif|webp|svg)$|^([^./][^/]*/)*(README|LICENSE|CONTRIBUTING|CHANGELOG|SECURITY|CODE_OF_CONDUCT)(\.md)?$'
+# Haalt documentatie uit een lijst bestanden. SKILL.md, AGENTS.md, CLAUDE.md en alles in een
+# verborgen map blijven altijd staan, ook onder docs/: dat zijn instructies die een agent
+# uitvoert, en dus net zo goed code.
+without_docs() {
+    awk '
+        { name = tolower($0) }
+        name == "" { next }
+        name ~ /(^|\/)\.|(^|\/)(skill|agents|claude)(\.local)?\.md$/ { print; next }
+        name ~ /^docs\/.*\.(md|png|jpe?g|gif|webp|svg)$/ { next }
+        name ~ /(^|\/)(readme|license|contributing|changelog|security|code_of_conduct)(\.md)?$/ { next }
+        { print }
+    '
+}
 
 # De securityreview is veruit de duurste. Hij heeft niets te zoeken in styling, afbeeldingen en
 # de puntenlogica, die geen invoer van buiten ziet. De rest van crates/domain telt wel mee: daar
@@ -69,8 +79,8 @@ docs='^docs/.*\.(md|png|jpe?g|gif|webp|svg)$|^([^./][^/]*/)*(README|LICENSE|CONT
 # Wat we niet kennen telt ook mee. Iets vergeten kost dan geld, geen lek.
 harmless='\.(css|png|jpe?g|gif|webp|ico)$|^crates/domain/(tests/.*|src/rules/.*|src/score_calculator)\.rs$'
 
-code=$(printf '%s\n' "$files" | grep -vE "^\$|$docs" || true)
-risky=$(printf '%s\n' "$security_files" | grep -vE "^\$|$docs|$harmless" || true)
+code=$(printf '%s\n' "$files" | without_docs)
+risky=$(printf '%s\n' "$security_files" | without_docs | grep -vE "$harmless" || true)
 
 # Alleen wat hieronder als nodig wordt genoemd, kan straks als gedaan worden gemarkeerd.
 rm -f "$busy_file"-*

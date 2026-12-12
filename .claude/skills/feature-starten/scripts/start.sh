@@ -14,7 +14,7 @@ clone() {
 }
 
 start() {
-    local nr=$1 title state url labels type slug name n branch remote ref path port db deps dep
+    local nr=$1 title state url labels author type slug name n branch remote ref path port db deps dep
 
     title=$(gh issue view "$nr" --json title --jq .title 2>/dev/null) || die "ticket #$nr niet gevonden"
     state=$(gh issue view "$nr" --json state --jq .state 2>/dev/null)
@@ -22,9 +22,14 @@ start() {
     labels=$(gh issue view "$nr" --json labels --jq '[.labels[].name] | join(",")' 2>/dev/null)
     case $url in */pull/*) die "#$nr is een pull request, geen ticket" ;; esac
 
+    author=$(gh api "repos/{owner}/{repo}/issues/$nr" --jq '"\(.user.login) (\(.author_association))"' 2>/dev/null) || author=onbekend
+
     port=$((8000 + nr))
     db="pitwall_$nr"
-    branch=$(git for-each-ref --format='%(refname:short)' "refs/heads/*/$nr-*" | head -1)
+    branch=$(git for-each-ref --format='%(refname:short)' "refs/heads/*/$nr-*")
+    case $branch in *$'\n'*) die "er zijn meerdere lokale branches voor #$nr. Verwijder wat je niet nodig hebt:"$'\n'"$branch" ;; esac
+    [ -z "$branch" ] || trusted "$branch" ||
+        die "ik weet niet van wie $branch is, en ga er geen code uit draaien. Van jou: git push -u origin $branch. Anders: git branch -D $branch"
     path=""
     if [ -n "$branch" ]; then
         path=$(git worktree list --porcelain |
@@ -67,6 +72,7 @@ start() {
             branch="$type/$name"
             path="$main/.claude/worktrees/$name"
             git worktree add --quiet --no-track -b "$branch" "$path" "$base"
+            git config "branch.$branch.pitwall" true
         else
             path="$main/.claude/worktrees/${branch#*/}"
             git worktree add --quiet "$path" "$branch"
@@ -77,11 +83,16 @@ start() {
 
     echo "titel:     $title"
     echo "ticket:    $url"
+    echo "auteur:    $author"
     echo "labels:    $labels"
     echo "branch:    $branch"
     echo "worktree:  $path"
     echo "app:       http://localhost:$port"
     echo "database:  $db (maken of bijwerken: cd web && cargo run -- migrate --force)"
+    case $author in
+        *"(OWNER)" | *"(MEMBER)" | *"(COLLABORATOR)") ;;
+        *) echo "LET OP:    dit ticket is niet aantoonbaar van de eigenaar of een collaborator" ;;
+    esac
     deps=$(gh issue view "$nr" --json body --jq .body 2>/dev/null | grep -E '^Depends on ' | grep -oE '#[0-9]+' | tr -d '#' || true)
     for dep in $deps; do
         gh issue view "$dep" --json number,title,state \
@@ -90,10 +101,25 @@ start() {
     echo
 }
 
+# Wie een PR uit een fork bekijkt met 'gh pr checkout', houdt een lokale branch over met een
+# naam die de ander koos. Het klaarzetten en bouwen van een worktree draait code uit de branch.
+# We gaan dus alleen verder met een branch die op origin staat of die dit script zelf maakte.
+trusted() {
+    local remote merge
+    remote=$(git config "branch.$1.remote" || true)
+    merge=$(git config "branch.$1.merge" || true)
+    if [ -n "$remote$merge" ]; then
+        # origin alleen is niet genoeg: refs/pull/<n>/head is ook van een ander.
+        case $remote:$merge in origin:refs/heads/*) return 0 ;; *) return 1 ;; esac
+    fi
+    [ "$(git config "branch.$1.pitwall" || true)" = true ]
+}
+
 # Zit alles van deze remote branch al in een gemergede PR?
 merged() {
     local pr
-    pr=$(gh pr list --head "${1#origin/}" --state merged --limit 1 --json number --jq '.[0].number // ""' 2>/dev/null)
+    pr=$(gh pr list --head "${1#origin/}" --state merged --json number,isCrossRepository \
+        --jq '[.[] | select(.isCrossRepository | not)][0].number // ""' 2>/dev/null)
     [ -n "$pr" ] && git fetch --quiet origin "pull/$pr/head" && git merge-base --is-ancestor "$1" FETCH_HEAD
 }
 

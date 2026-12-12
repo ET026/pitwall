@@ -11,8 +11,10 @@ Ticket: $ARGUMENTS. Is dat leeg, haal het nummer dan uit de branchnaam (`<type>/
 Kijk eerst waar het ticket staat:
 
 ```bash
-gh pr list --head <branch> --state all --json number,state,url
+gh pr list --head <branch> --state all --json number,state,url,isCrossRepository
 ```
+
+Negeer PR's met `isCrossRepository: true`: die komen uit een fork die toevallig of expres dezelfde branchnaam heeft.
 
 - **PR is gemerged:** ga naar [Opruimen](#opruimen).
 - **Geen PR, of een open PR met nieuw werk:** ga naar [Afronden](#afronden).
@@ -58,6 +60,7 @@ Leg daarna vast welke reviews gelukt zijn, en doe dat vóór je iets wijzigt: `r
 Controleer elke bevinding zelf in de code voordat je iets aanpast, want reviewers hebben niet altijd gelijk:
 
 - **Klopt en hoort bij dit ticket:** los het op, met een test die het probleem aantoont, en commit.
+- **Een wachtwoord of sleutel in een commit:** weghalen in een nieuwe commit is niet genoeg, want de oude commit gaat bij het pushen mee. Is er nog niet gepusht, maak de commits dan opnieuw zonder het geheim (`git reset --soft "$(git merge-base origin/master HEAD)"`). Vertel de gebruiker altijd dat het geheim vervangen moet worden als het ergens echt in gebruik is.
 - **Klopt, maar bestond al:** stel een nieuw ticket voor. Gaat het om een beveiligingslek, beschrijf het dan alleen aan de gebruiker, want tickets zijn openbaar.
 - **Klopt niet:** laat het zoals het is en noem de reden in je verslag.
 
