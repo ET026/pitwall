@@ -1,6 +1,6 @@
 ---
 name: klaar
-description: Rond het werk aan een Pitwall-ticket af. Vóór de PR loopt dit de eisen van het ticket na, ruimt de wijzigingen op, commit ze en laat subagents een code-review en security-review doen. Na de merge verwijdert het de worktree, branch en database. Gebruik dit bij "/klaar", "ik ben klaar", "dit is af", "rond dit af", "de PR is gemerged", "ruim de worktree op" of "ruim ticket 12 op".
+description: Rond het werk aan een Pitwall-ticket af. Vóór de PR loopt dit de eisen van het ticket na, ruimt de wijzigingen op, commit ze en laat subagents een code-review en, waar nodig, een security-review doen. Na de merge verwijdert het de worktree, branch en database. Gebruik dit bij "/klaar", "ik ben klaar", "dit is af", "rond dit af", "de PR is gemerged", "ruim de worktree op" of "ruim ticket 12 op".
 argument-hint: "[ticketnummer] [reviewniveau]"
 ---
 
@@ -30,29 +30,30 @@ gh pr list --head <branch> --state all --json number,state,url
 
 ### Reviews door subagents
 
-De gebruiker wil bij elk ticket een codereview en een securityreview door subagents. Die hebben de code niet zelf geschreven en kijken er dus frisser naar dan jij. Start ze tegelijk, in één bericht.
-
-**Codereview.** Vraag eerst wat er bekeken moet worden:
+De gebruiker wil reviews door subagents. Die hebben de code niet zelf geschreven en kijken er dus frisser naar dan jij. Vraag eerst welke reviews nodig zijn:
 
 ```bash
 "$(git rev-parse --show-toplevel)/.claude/skills/klaar/scripts/review-doel.sh"
 ```
 
-Roep daarna zelf met de Skill-tool `code-review` aan, met precies de argumenten die achter `codereview:` staan. Die skill start zijn eigen subagent. Zet er dus geen Agent omheen, want dat verdubbelt de kosten zonder dat er meer gevonden wordt. Het script kiest:
+Het script kijkt per review alleen naar commits die die review nog niet zag, en zegt `overslaan` als er niets voor te doen is:
 
-- **het bereik:** alleen commits die nog niet gereviewd zijn, zonder lockfiles
-- **het niveau:** `medium` voor logica, data, CI en scripts, en `low` voor kleine wijzigingen daarbuiten. Noemt de gebruiker een ander niveau, zoals `/klaar 12 high`, gebruik dan dat.
-- **overslaan:** als er alleen documentatie is gewijzigd. Meld dat in je verslag.
+- **codereview:** bij alleen documentatie.
+- **securityreview:** bij alleen documentatie, styling, afbeeldingen of puntenlogica in `crates/domain`. Deze review kost een veelvoud van de codereview en vindt daar niets.
 
-**Securityreview.** Start met de Agent-tool een `general-purpose` subagent met deze opdracht:
+Vraagt de gebruiker om een review die het script overslaat, draai hem dan toch, over `origin/master...HEAD`. Andersom sla je zelf niets over: raakt een wijziging volgens jou de beveiliging niet, maar het script noemt hem wel, dan draait de review. Zijn ze allebei nodig, start ze dan tegelijk, in één bericht.
 
-> Werk in `<absoluut pad van de worktree>`. Roep met de Skill-tool de skill `security-review` aan. Beoordeel alleen de wijzigingen in `origin/master...HEAD`. Wijzig geen bestanden en plaats niets op GitHub. Start alleen andere agents als de skill dat voorschrijft. Meld eerst of de skill echt is uitgevoerd en welke bestanden je hebt beoordeeld. Geef daarna per bevinding het bestand en de regel, wat er misgaat, in welke situatie, en hoe ernstig het is. Zeg het ook als je niets vond.
+**Codereview.** Roep zelf met de Skill-tool `code-review` aan, met precies de argumenten die achter `codereview:` staan. Die skill start zijn eigen subagent. Zet er dus geen Agent omheen, want dat verdubbelt de kosten zonder dat er meer gevonden wordt. Het niveau is `medium`. Noemt de gebruiker een ander niveau, zoals `/klaar 12 high`, gebruik dan dat.
 
-De reviews kunnen op de achtergrond draaien. Wacht tot ze allebei verslag hebben gedaan en wijzig tot die tijd niets in de worktree, anders beoordelen ze code die onder hun handen verandert.
+**Securityreview.** Start met de Agent-tool een `general-purpose` subagent met deze opdracht, en vul het bereik in dat achter `securityreview:` staat:
+
+> Werk in `<absoluut pad van de worktree>`. Roep met de Skill-tool de skill `security-review` aan. Beoordeel alleen de wijzigingen in `<bereik>`. Wijzig geen bestanden en plaats niets op GitHub. Start alleen andere agents als de skill dat voorschrijft. Meld eerst of de skill echt is uitgevoerd en welke bestanden je hebt beoordeeld. Geef daarna per bevinding het bestand en de regel, wat er misgaat, in welke situatie, en hoe ernstig het is. Zeg het ook als je niets vond.
+
+De reviews kunnen op de achtergrond draaien. Wacht tot ze klaar zijn en wijzig tot die tijd niets in de worktree, anders beoordelen ze code die onder hun handen verandert.
 
 Kijk of de reviews over de juiste bestanden gingen. Is een skill niet uitgevoerd of miste die bestanden, dan is die review niet gedaan. Meld dat, want "geen bevindingen" op een lege diff geeft vals vertrouwen.
 
-Is de codereview gelukt, draai dan `review-doel.sh --gedaan`. De volgende keer worden alleen nieuwe commits bekeken.
+Leg daarna vast welke reviews gelukt zijn, met `review-doel.sh --gedaan code security`, of alleen de naam van de review die lukte. De volgende keer worden dan alleen nieuwe commits bekeken.
 
 Controleer elke bevinding zelf in de code voordat je iets aanpast, want reviewers hebben niet altijd gelijk:
 
@@ -60,11 +61,11 @@ Controleer elke bevinding zelf in de code voordat je iets aanpast, want reviewer
 - **Klopt, maar bestond al:** stel een nieuw ticket voor. Gaat het om een beveiligingslek, beschrijf het dan alleen aan de gebruiker, want tickets zijn openbaar.
 - **Klopt niet:** laat het zoals het is en noem de reden in je verslag.
 
-Een ernstige bevinding die open blijft, betekent dat het ticket niet klaar is. Heb je door de reviews veel veranderd, doe de codereview dan nog één keer. Het script beperkt die vanzelf tot de nieuwe commits.
+Een ernstige bevinding die open blijft, betekent dat het ticket niet klaar is. Heb je door de reviews veel veranderd, draai het script dan nog één keer en doe de reviews die het noemt. Die gaan vanzelf alleen over de nieuwe commits.
 
 ### Verslag
 
-Sluit af met de lijst van "Done when" (af, of niet af en waarom), de bevindingen per review en wat je ermee deed, de uitslag van de validatie en de volgende stap: `/pr`. Open de PR niet zelf, want die is openbaar en dat moment kiest de gebruiker.
+Sluit af met de lijst van "Done when" (af, of niet af en waarom), de bevindingen per review en wat je ermee deed (of dat de review is overgeslagen en waarom), de uitslag van de validatie en de volgende stap: `/pr`. Open de PR niet zelf, want die is openbaar en dat moment kiest de gebruiker.
 
 ## Opruimen
 
