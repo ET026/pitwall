@@ -42,8 +42,9 @@ database_ready() {
 }
 
 # npm ci kost een paar seconden en haalt node_modules onder een draaiende Vite vandaan,
-# dus alleen als de packages niet bij package.json en de lockfile passen.
-npm_hash() { cat web/package.json web/package-lock.json | git hash-object --stdin; }
+# dus alleen als de packages niet bij package.json en de lockfile passen. npm houdt zelf in
+# node_modules/.package-lock.json bij wat er echt is geinstalleerd.
+npm_hash() { cat web/package.json web/package-lock.json web/node_modules/.package-lock.json 2>/dev/null | git hash-object --stdin; }
 npm_current() { [ "$(cat web/node_modules/.pitwall-hash 2>/dev/null)" = "$(npm_hash)" ]; }
 
 rust_tests() { database_ready && cargo test --workspace --locked; }

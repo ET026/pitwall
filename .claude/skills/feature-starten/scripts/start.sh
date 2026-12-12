@@ -8,14 +8,13 @@ die() { echo "FOUT: $*" >&2; exit 1; }
 
 # Kloon op bestandssysteemniveau (APFS, btrfs): snel en bijna geen extra schijfruimte.
 clone() {
-    rm -rf "$2"
     cp -cRp "$1" "$2" 2>/dev/null && return
     rm -rf "$2"
     cp -Rp --reflink=auto "$1" "$2"
 }
 
 start() {
-    local nr=$1 title state url labels type slug branch remote path port db deps dep
+    local nr=$1 title state url labels type slug name n branch remote ref path port db deps dep
 
     title=$(gh issue view "$nr" --json title --jq .title 2>/dev/null) || die "ticket #$nr niet gevonden"
     state=$(gh issue view "$nr" --json state --jq .state 2>/dev/null)
@@ -32,16 +31,19 @@ start() {
             awk -v b="branch refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0==b{print p}')
     fi
 
-    if [ -n "$path" ] && [ -f "$(marker "$path")" ]; then
-        echo "== #$nr bestaat al"
+    if [ "$path" = "$main" ]; then
+        die "$branch staat uitgecheckt in de hoofdmap. Draai daar eerst: git switch ${base#origin/}"
     elif [ -n "$path" ]; then
-        echo "De vorige voorbereiding van #$nr is niet afgemaakt. Ik doe die opnieuw." >&2
         prepare "$path" "$port" "$db"
-        echo "== #$nr hersteld"
+        echo "== #$nr bestaat al"
     else
         [ "$state" = OPEN ] || die "ticket #$nr is gesloten"
         # Werk dat alleen op GitHub staat, bijvoorbeeld vanaf een andere computer.
-        remote=$(git for-each-ref --format='%(refname:short)' "refs/remotes/origin/*/$nr-*" | head -1)
+        # Een gemergede branch tellen we niet mee: vervolgwerk begint op de nieuwste master.
+        remote=""
+        for ref in $(git for-each-ref --format='%(refname:short)' "refs/remotes/origin/*/$nr-*"); do
+            merged "$ref" || { remote=$ref; break; }
+        done
         if [ -z "$branch" ] && [ -n "$remote" ]; then
             branch=${remote#origin/}
             path="$main/.claude/worktrees/${branch#*/}"
@@ -56,8 +58,14 @@ start() {
                 LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')
             # Afkappen op een heel woord.
             [ ${#slug} -le 40 ] || slug=$(printf '%s' "$slug" | cut -c1-41 | sed 's/-[^-]*$//')
-            branch="$type/$nr-$slug"
-            path="$main/.claude/worktrees/$nr-$slug"
+            # Staat die naam nog op GitHub van een eerdere PR, dan zou pushen mislukken.
+            name="$nr-$slug" n=2
+            while git show-ref --quiet "refs/remotes/origin/$type/$name"; do
+                name="$nr-$slug-$n"
+                n=$((n + 1))
+            done
+            branch="$type/$name"
+            path="$main/.claude/worktrees/$name"
             git worktree add --quiet --no-track -b "$branch" "$path" "$base"
         else
             path="$main/.claude/worktrees/${branch#*/}"
@@ -82,43 +90,61 @@ start() {
     echo
 }
 
-# Staat in de git-map van de worktree zodra de voorbereiding helemaal gelukt is.
-marker() { echo "$(git -C "$1" rev-parse --absolute-git-dir)/pitwall-voorbereid"; }
+# Zit alles van deze remote branch al in een gemergede PR?
+merged() {
+    local pr
+    pr=$(gh pr list --head "${1#origin/}" --state merged --limit 1 --json number --jq '.[0].number // ""' 2>/dev/null)
+    [ -n "$pr" ] && git fetch --quiet origin "pull/$pr/head" && git merge-base --is-ancestor "$1" FETCH_HEAD
+}
 
+# Vult aan wat ontbreekt en laat staan wat er al is. Alles wordt eerst ernaast klaargezet en
+# dan in een keer verplaatst. Zo blijft er na een onderbreking nooit iets half achter.
 prepare() {
-    local path=$1 port=$2 db=$3 env="$main/web/.env"
+    local path=$1 port=$2 db=$3 env="$main/web/.env" tmp
+    tmp=$(git -C "$path" rev-parse --absolute-git-dir)/pitwall-tmp
+    rm -rf "$tmp"
+    mkdir "$tmp"
 
     # .env staat niet in git, dus een nieuwe worktree heeft er geen.
-    if [ ! -f "$env" ]; then
-        env="$main/web/.env.example"
-        echo "LET OP: web/.env ontbreekt in $main. Ik gebruik .env.example, dus APP_KEY is leeg." >&2
+    if [ ! -f "$path/web/.env" ]; then
+        if [ ! -f "$env" ]; then
+            env="$main/web/.env.example"
+            echo "LET OP: web/.env ontbreekt in $main. Ik gebruik .env.example, dus APP_KEY is leeg." >&2
+        fi
+        (
+            umask 077
+            sed -E -e '/^(SERVER_PORT|SESSION_COOKIE)=/d' \
+                -e "s#^APP_URL=.*#APP_URL=http://localhost:$port#" \
+                -e "s#^(DATABASE_URL=[\"']?postgres(ql)?://[^/]+/)[^?\"']*#\1$db#" "$env" >"$tmp/.env"
+            # Browsers delen cookies tussen poorten, dus zonder eigen naam loggen apps elkaar uit.
+            printf '\n# Alleen voor deze worktree\nSERVER_PORT=%s\nSESSION_COOKIE=%s_session\n' "$port" "$db" >>"$tmp/.env"
+        )
+        uses_db "$tmp/.env" "$db" || die "DATABASE_URL in $env heeft een vorm die ik niet kan aanpassen"
+        mv "$tmp/.env" "$path/web/.env"
+    elif ! uses_db "$path/web/.env" "$db"; then
+        echo "LET OP: $path/web/.env gebruikt niet de database $db" >&2
     fi
-    (
-        umask 077
-        sed -E -e '/^SERVER_PORT=/d' \
-            -e "s#^APP_URL=.*#APP_URL=http://localhost:$port#" \
-            -e '/^SESSION_COOKIE=/d' \
-            -e "s#^(DATABASE_URL=[\"']?postgres(ql)?://[^/]+/)[^?\"']*#\1$db#" "$env" >"$path/web/.env"
-        # Browsers delen cookies tussen poorten, dus zonder eigen naam loggen apps elkaar uit.
-        printf '\n# Alleen voor deze worktree\nSERVER_PORT=%s\nSESSION_COOKIE=%s_session\n' "$port" "$db" >>"$path/web/.env"
-    )
-    # Anders zou een migrate:fresh hier de database van de hoofdmap wissen.
-    grep -qE "^DATABASE_URL=.*/$db([?\"']|\$)" "$path/web/.env" ||
-        die "DATABASE_URL in $env heeft een vorm die ik niet kan aanpassen"
 
-    if [ -d "$main/target" ]; then
-        clone "$main/target" "$path/target"
+    if [ ! -d "$path/target" ] && [ -d "$main/target" ]; then
+        clone "$main/target" "$tmp/target"
         # Onze eigen crates bakken hun pad in (CARGO_MANIFEST_DIR). Zonder dit zou een test
         # in de worktree de .env van de hoofdmap kunnen lezen.
-        (cd "$path" && cargo clean --quiet --workspace)
+        (cd "$path" && cargo clean --quiet --workspace --target-dir "$tmp/target")
+        mv "$tmp/target" "$path/target"
     fi
-    if [ -d "$main/web/node_modules" ] && cmp -s "$main/web/package-lock.json" "$path/web/package-lock.json"; then
-        clone "$main/web/node_modules" "$path/web/node_modules"
-    else
-        (cd "$path/web" && npm ci --silent)
+    if [ ! -d "$path/web/node_modules" ]; then
+        if [ -d "$main/web/node_modules" ] && cmp -s "$main/web/package-lock.json" "$path/web/package-lock.json"; then
+            clone "$main/web/node_modules" "$tmp/node_modules"
+            mv "$tmp/node_modules" "$path/web/node_modules"
+        else
+            (cd "$path/web" && npm ci --silent)
+        fi
     fi
-    touch "$(marker "$path")"
+    rm -rf "$tmp"
 }
+
+# Een worktree met de database van de hoofdmap is gevaarlijk: migrate:fresh zou die wissen.
+uses_db() { grep -qE "^DATABASE_URL=.*/$2([?\"']|\$)" "$1"; }
 
 [ $# -gt 0 ] || die "geef minstens één ticketnummer"
 for nr in "$@"; do
