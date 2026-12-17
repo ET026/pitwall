@@ -1,0 +1,48 @@
+# Dependabot opens a pull request each week for dependencies that have a new version.
+# It waits three days after a release before it proposes it (its default cooldown), so a
+# broken or malicious release is often withdrawn before it reaches Pitwall.
+# Every option: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# In each ecosystem, minor and patch updates share one pull request. A major update can
+# break things, so it gets a pull request of its own. A dependency goes into the first
+# group it matches.
+version: 2
+
+updates:
+    - package-ecosystem: cargo
+      directory: /
+      schedule:
+          interval: weekly
+      groups:
+          # Laravel Rust is in beta, so a new version may need changes in web (see the skill
+          # upgrading-laravel-rust in web/.agents/skills). Its own pull request keeps that from
+          # holding back the other updates.
+          laravel-rust:
+              patterns: ["laravel-rust*"]
+          rust:
+              patterns: ["*"]
+              update-types: [minor, patch]
+
+    - package-ecosystem: npm
+      directory: /web
+      schedule:
+          interval: weekly
+      groups:
+          # vite-plus needs the vite-plus-core of the same release, which package.json installs
+          # as `vite` through an alias and an override. Those must move together, so if
+          # Dependabot leaves one behind, fix this pull request by hand.
+          vite-plus:
+              patterns: ["vite", "vite-plus", "@voidzero-dev/*"]
+          npm:
+              patterns: ["*"]
+              update-types: [minor, patch]
+
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: weekly
+      groups:
+          # Actions only run CI, and their major versions rarely change how they are used,
+          # so every update shares one pull request, majors included.
+          github-actions:
+              patterns: ["*"]
