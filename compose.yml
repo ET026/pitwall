@@ -1,0 +1,73 @@
+# Copy .env.example to .env, fill it in, then run: docker compose up --detach
+
+# A fixed name keeps the database volume the same, even if this folder is renamed or cloned again.
+name: pitwall
+
+x-app: &app
+    build: .
+    image: pitwall
+    init: true
+    restart: unless-stopped
+    # Longer than the 20 seconds the server waits for requests that are still running.
+    stop_grace_period: 30s
+    env_file: .env
+    environment:
+        APP_URL: ${APP_URL:?Set APP_URL in .env, or copy .env.example to .env first}
+        APP_KEY: ${APP_KEY:?Set APP_KEY in .env, .env.example shows how to make one}
+        DATABASE_URL: postgres://pitwall:${DB_PASSWORD:?Set DB_PASSWORD in .env}@db:5432/pitwall
+
+services:
+    db:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: pitwall
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+            POSTGRES_DB: pitwall
+        volumes:
+            - postgres:/var/lib/postgresql
+        healthcheck:
+            # Over TCP, because the server that sets up a new database only listens on a socket.
+            test: ['CMD', 'pg_isready', '--host=127.0.0.1', '--username=pitwall', '--dbname=pitwall']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+    migrate:
+        <<: *app
+        command: ['migrate', '--force']
+        restart: 'no'
+        depends_on:
+            db:
+                condition: service_healthy
+
+    web:
+        <<: *app
+        ports:
+            - '${PITWALL_PORT:-8000}:8000'
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+        healthcheck:
+            test: ['CMD', 'curl', '--fail', '--silent', '--show-error', 'http://127.0.0.1:8000/up']
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 10s
+
+    queue:
+        <<: *app
+        command: ['queue:work']
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+
+    scheduler:
+        <<: *app
+        command: ['schedule:work']
+        depends_on:
+            migrate:
+                condition: service_completed_successfully
+
+volumes:
+    postgres:

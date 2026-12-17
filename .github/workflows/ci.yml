@@ -79,3 +79,67 @@ jobs:
 
             - name: Build assets
               run: npm run build
+
+    docker:
+        name: Docker (${{ matrix.arch }})
+        runs-on: ${{ matrix.runner }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - arch: amd64
+                      runner: ubuntu-24.04
+                    - arch: arm64
+                      runner: ubuntu-24.04-arm
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Fill in .env as a self-hoster would
+              run: |
+                  cp .env.example .env
+                  sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
+                  sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" .env
+
+            - name: Build and start
+              run: docker compose up --detach --build --wait
+
+            - name: Serve the home page, its assets and /up
+              run: |
+                  curl --fail --silent --show-error http://localhost:8000/up
+                  page=$(curl --fail --silent --show-error http://localhost:8000/)
+                  script=$(grep --only-matching --max-count=1 '/build/assets/[^"]*\.js' <<< "$page" | head -n 1)
+                  test -n "$script"
+                  curl --fail --silent --show-error --output /dev/null "http://localhost:8000$script"
+
+            - name: Health check uses /up and passes
+              run: |
+                  web=$(docker compose ps --quiet web)
+                  test "$(docker inspect --format '{{.State.Health.Status}}' "$web")" = healthy
+                  docker inspect --format '{{join .Config.Healthcheck.Test " "}}' "$web" | grep --quiet 'http://127.0.0.1:8000/up'
+
+            - name: Image holds no source or build tools and does not run as root
+              run: |
+                  test "$(docker compose exec -T web id -u)" != 0
+                  docker run --rm --user root --entrypoint sh pitwall -c '
+                      for tool in cargo rustc gcc cc node npm; do
+                          if command -v "$tool"; then exit 1; fi
+                      done
+                      test -z "$(find / -xdev \( -name "*.rs" -o -name "*.tsx" -o -name Cargo.toml \) -print -quit)"
+                  '
+
+            - name: Data survives new containers and a second migrate
+              run: |
+                  docker compose exec -T db psql --username=pitwall --dbname=pitwall \
+                      --command="create table survives (note text); insert into survives values ('still here');"
+                  docker compose down
+                  docker compose up --detach --wait
+                  test "$(docker compose exec -T db psql --username=pitwall --dbname=pitwall --tuples-only --no-align \
+                      --command='select note from survives')" = 'still here'
+
+            - name: Show logs
+              if: failure()
+              run: docker compose logs
+
+            - name: Stop
+              if: always()
+              run: docker compose down --volumes
