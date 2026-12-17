@@ -9,6 +9,7 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - `src/http/handlers/` — Request handlers organized by resource.
 - `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
 - `src/models/` — Database models and factories.
+- `src/models/domain.rs` — The only place where models and columns are converted to `pitwall_domain` types and back.
 - `src/config/` — Application configuration structs.
 - `src/console/` — Console commands.
 - `src/events/` & `src/listeners/` — Application events and listeners.
