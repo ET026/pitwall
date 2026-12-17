@@ -3,9 +3,9 @@
 # broken or malicious release is often withdrawn before it reaches Pitwall.
 # Every option: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
 #
-# In each ecosystem, minor and patch updates share one pull request. A major update can
-# break things, so it gets a pull request of its own. A dependency goes into the first
-# group it matches.
+# Updates that should not break anything share one pull request per ecosystem. Any other
+# update gets a pull request of its own, so a breaking change does not hold back the safe
+# ones. A dependency goes into the first group it matches.
 version: 2
 
 updates:
@@ -19,9 +19,11 @@ updates:
           # holding back the other updates.
           laravel-rust:
               patterns: ["laravel-rust*"]
+          # Dependabot reads every version as major.minor.patch, but for a 0.x crate such as
+          # tracing, Cargo treats 0.1 to 0.2 as breaking. Only patch updates are safe for both.
           rust:
               patterns: ["*"]
-              update-types: [minor, patch]
+              update-types: [patch]
 
     - package-ecosystem: npm
       directory: /web
@@ -33,6 +35,8 @@ updates:
           # Dependabot leaves one behind, fix this pull request by hand.
           vite-plus:
               patterns: ["vite", "vite-plus", "@voidzero-dev/*"]
+          # Every direct npm dependency is 1.0 or later, so a minor update is safe too.
+          # Put a 0.x package in exclude-patterns: for it, 0.1 to 0.2 already breaks.
           npm:
               patterns: ["*"]
               update-types: [minor, patch]
