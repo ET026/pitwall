@@ -14,6 +14,26 @@ Race data comes from [OpenF1](https://openf1.org) (non-commercial use). Every in
 | `web` | The Laravel Rust web app. Depends on `crates/domain`. |
 | `docs/adr` | Architecture Decision Records. |
 
+## Run your own Pitwall
+
+You need [Docker](https://docs.docker.com/get-docker/) with Compose, on amd64 or arm64, such as a Raspberry Pi with a 64-bit OS.
+
+```sh
+git clone https://github.com/ET026/pitwall.git
+cd pitwall
+cp .env.example .env
+```
+
+Fill in `APP_KEY` and `DB_PASSWORD` in `.env`; the file explains how. Then:
+
+```sh
+docker compose up --detach
+```
+
+The first start builds Pitwall from source, which takes a while (longer on a Pi). Pitwall then runs on <http://localhost:8000>, and starts again whenever Docker does.
+
+To upgrade, run `git pull` and `docker compose up --detach --build`. The database is kept in a Docker volume and survives restarts and upgrades. `docker compose down --volumes` deletes it.
+
 ## Run the tests
 
 ```sh
