@@ -4479,6 +4479,7 @@ version = "0.1.0"
 dependencies = [
  "laravel-rust",
  "mimalloc",
+ "pitwall-domain",
  "serde",
  "serde_json",
  "thiserror",
