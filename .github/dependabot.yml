@@ -35,10 +35,12 @@ updates:
           # Dependabot leaves one behind, fix this pull request by hand.
           vite-plus:
               patterns: ["vite", "vite-plus", "@voidzero-dev/*"]
-          # Every direct npm dependency is 1.0 or later, so a minor update is safe too.
-          # Put a 0.x package in exclude-patterns: for it, 0.1 to 0.2 already breaks.
+          # Every direct npm dependency is 1.0 or later, so a minor update should not break.
+          # TypeScript does not follow semver: a minor release can add checks that fail
+          # types:check. Exclude it and any 0.x package, for which 0.1 to 0.2 already breaks.
           npm:
               patterns: ["*"]
+              exclude-patterns: ["typescript"]
               update-types: [minor, patch]
 
     - package-ecosystem: github-actions
