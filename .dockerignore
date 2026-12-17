@@ -1,0 +1,15 @@
+# Build from what is in git, never from local secrets or build output.
+**/.env
+**/.env.*
+!**/.env.example
+**/.DS_Store
+.git
+.github
+.claude
+**/target
+**/node_modules
+web/.cargo/config.local.toml
+web/bootstrap/ssr
+web/public/build
+web/public/hot
+web/storage
