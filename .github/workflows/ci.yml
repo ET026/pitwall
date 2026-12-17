@@ -111,6 +111,12 @@ jobs:
                   test -n "$script"
                   curl --fail --silent --show-error --output /dev/null "http://localhost:8000$script"
 
+            - name: Health check uses /up and passes
+              run: |
+                  web=$(docker compose ps --quiet web)
+                  test "$(docker inspect --format '{{.State.Health.Status}}' "$web")" = healthy
+                  docker inspect --format '{{join .Config.Healthcheck.Test " "}}' "$web" | grep --quiet 'http://127.0.0.1:8000/up'
+
             - name: Image holds no source or build tools and does not run as root
               run: |
                   test "$(docker compose exec -T web id -u)" != 0
