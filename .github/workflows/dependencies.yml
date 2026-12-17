@@ -1,0 +1,72 @@
+# Checks the licenses and known vulnerabilities of the Rust and npm dependencies.
+# The rules for Rust are in deny.toml, the ones for npm in .github/scripts/npm-licenses.mjs.
+#
+# The two checks are separate jobs. "Licenses" only changes when the dependencies change, so it
+# can be a required check. "Vulnerabilities" can turn red on any day, when a new advisory is
+# published for a version that has been in use for months. It reports that, but blocking
+# unrelated pull requests for it would not help, so it is not meant to be a required check.
+name: Dependencies
+
+on:
+    push:
+        branches: [master]
+    pull_request:
+    # Daily, so a new advisory shows up even when nobody pushes.
+    schedule:
+        - cron: "17 5 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    licenses:
+        name: Licenses
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Rust
+              uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+              with:
+                  command: check licenses
+                  arguments: --all-features --locked
+                  # The image ships Rust 1.85, older than the rust-version of the workspace.
+                  rust-version: stable
+
+            - uses: actions/setup-node@v7
+              if: ${{ !cancelled() }}
+              with:
+                  node-version: 24
+
+            - name: npm
+              if: ${{ !cancelled() }}
+              run: node .github/scripts/npm-licenses.mjs
+
+    vulnerabilities:
+        name: Vulnerabilities
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Rust
+              uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+              with:
+                  command: check advisories
+                  arguments: --all-features --locked
+                  rust-version: stable
+
+            - uses: actions/setup-node@v7
+              if: ${{ !cancelled() }}
+              with:
+                  node-version: 24
+
+            # Reads only the lockfile, so no package is installed and no install script runs.
+            - name: npm
+              if: ${{ !cancelled() }}
+              working-directory: web
+              run: npm audit --package-lock-only

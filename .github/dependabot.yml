@@ -1,0 +1,54 @@
+# Dependabot opens a pull request each week for dependencies that have a new version.
+# It waits three days after a release before it proposes it (its default cooldown), so a
+# broken or malicious release is often withdrawn before it reaches Pitwall.
+# Every option: https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+#
+# Updates that should not break anything share one pull request per ecosystem. Any other
+# update gets a pull request of its own, so a breaking change does not hold back the safe
+# ones. A dependency goes into the first group it matches.
+version: 2
+
+updates:
+    - package-ecosystem: cargo
+      directory: /
+      schedule:
+          interval: weekly
+      groups:
+          # Laravel Rust is in beta, so a new version may need changes in web (see the skill
+          # upgrading-laravel-rust in web/.agents/skills). Its own pull request keeps that from
+          # holding back the other updates.
+          laravel-rust:
+              patterns: ["laravel-rust*"]
+          # Dependabot reads every version as major.minor.patch, but for a 0.x crate such as
+          # tracing, Cargo treats 0.1 to 0.2 as breaking. Only patch updates are safe for both.
+          rust:
+              patterns: ["*"]
+              update-types: [patch]
+
+    - package-ecosystem: npm
+      directory: /web
+      schedule:
+          interval: weekly
+      groups:
+          # vite-plus needs the vite-plus-core of the same release, which package.json installs
+          # as `vite` through an alias and an override. Those must move together, so if
+          # Dependabot leaves one behind, fix this pull request by hand.
+          vite-plus:
+              patterns: ["vite", "vite-plus", "@voidzero-dev/*"]
+          # Every direct npm dependency is 1.0 or later, so a minor update should not break.
+          # TypeScript does not follow semver: a minor release can add checks that fail
+          # types:check. Exclude it and any 0.x package, for which 0.1 to 0.2 already breaks.
+          npm:
+              patterns: ["*"]
+              exclude-patterns: ["typescript"]
+              update-types: [minor, patch]
+
+    - package-ecosystem: github-actions
+      directory: /
+      schedule:
+          interval: weekly
+      groups:
+          # Actions only run CI, and their major versions rarely change how they are used,
+          # so every update shares one pull request, majors included.
+          github-actions:
+              patterns: ["*"]
