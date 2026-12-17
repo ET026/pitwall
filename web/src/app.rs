@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::head::{Head, Icon, ImageType};
 use laravel::{Application, inertia, model};
 
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
@@ -20,6 +21,9 @@ pub fn configure() -> ApplicationBuilder {
                 .api(routes::api::routes)
                 .channels(routes::channels::routes)
                 .health("/up");
+        })
+        .with_head(|head, _| {
+            head.defaults(Head::new().icon(Icon::new("/favicon.svg").mime(ImageType::Svg)));
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
