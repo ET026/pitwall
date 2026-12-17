@@ -51,4 +51,4 @@ A new rule that needs a new guess adds an optional field. Predictions that were 
 - The import needs a result for the sprint as well, and the qualifying classification instead of the starting grid.
 - OpenF1 has no field for the fastest lap. We have to derive it from the lap times.
 - A player who is in two leagues can't play it safe in one and take risks in the other.
-- Still open: whether races from before a player joined a league count there. The prediction already exists, so this needs a rule. It belongs with the leaderboard (#19).
+- A player who joins a league later already has predictions for the earlier races. They don't count there: a weekend counts from the first lock as a member (ADR-005).
