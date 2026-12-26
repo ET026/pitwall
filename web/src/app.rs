@@ -1,6 +1,8 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, Icon, ImageType};
-use laravel::{Application, inertia, model};
+use laravel::http::middleware::TokenMismatch;
+use laravel::prelude::*;
+use laravel::{inertia, model};
 
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
@@ -29,6 +31,15 @@ pub fn configure() -> ApplicationBuilder {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
+            });
+        })
+        .with_errors(|errors, _| {
+            errors.render(|_: &TokenMismatch, request, _| {
+                request.header("X-Inertia").is_some().then(|| {
+                    Redirect::back()
+                        .status(303)
+                        .with("status", "The page expired. Please try again.")
+                })
             });
         })
 }
