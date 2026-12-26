@@ -20,8 +20,9 @@ impl inertia::Middleware for HandleInertiaRequests {
     }
 
     fn configure(&self, config: inertia::Config) -> inertia::Config {
-        // With `clear_history` on logout, the back button can't bring back a logged-in page.
-        config.encrypt_history(true)
+        // With `clear_history` on logout, the back button can't bring back a logged-in page. Browsers can
+        // only encrypt over HTTPS. Over plain HTTP, asking for it would break every link and form.
+        config.encrypt_history(laravel::config().app.url.starts_with("https://"))
     }
 
     fn error_page(&self) -> Option<&str> {

@@ -4,6 +4,7 @@ use laravel::http::middleware::TokenMismatch;
 use laravel::prelude::*;
 use laravel::{inertia, model};
 
+use crate::config::proxies::Proxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
@@ -27,7 +28,13 @@ pub fn configure() -> ApplicationBuilder {
         .with_head(|head, _| {
             head.defaults(Head::new().icon(Icon::new("/favicon.svg").mime(ImageType::Svg)));
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            // Without this, everyone behind a reverse proxy shares one address, and so one login limit.
+            let proxies = &config.section::<Proxies>().trusted;
+            if !proxies.is_empty() {
+                middleware.trust_proxies(proxies);
+            }
+
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);

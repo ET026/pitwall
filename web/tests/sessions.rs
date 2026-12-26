@@ -165,3 +165,53 @@ async fn an_expired_form_sends_the_visitor_back_with_a_notice(app: Application) 
         .assert_inertia()
         .equals("status", "The page expired. Please try again.");
 }
+
+fn behind_a_proxy() -> Application {
+    app::testing::configure()
+        .with_env("TRUSTED_PROXIES", "10.0.0.0/8, 192.168.1.2")
+        .create()
+}
+
+#[laravel::test(app = behind_a_proxy)]
+async fn visitors_behind_a_trusted_proxy_do_not_share_a_limit(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password" }).await?;
+
+    for _ in 0..5 {
+        app.post("/login")
+            .with_ip([10, 0, 0, 1])
+            .header("x-forwarded-for", "203.0.113.7")
+            .form([("email", user.email.as_str()), ("password", "wrong password")])
+            .await
+            .assert_guest();
+    }
+
+    app.post("/login")
+        .with_ip([10, 0, 0, 1])
+        .header("x-forwarded-for", "203.0.113.8")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await
+        .assert_authenticated_as(&user);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_client_cannot_escape_the_limit_with_a_forwarded_header(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { password: "password" }).await?;
+
+    for attempt in 0..6 {
+        app.post("/login")
+            .header("x-forwarded-for", format!("203.0.113.{attempt}"))
+            .form([("email", user.email.as_str()), ("password", "wrong password")])
+            .await
+            .assert_guest();
+    }
+
+    app.post("/login")
+        .header("x-forwarded-for", "203.0.113.100")
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await
+        .assert_guest();
+
+    Ok(())
+}

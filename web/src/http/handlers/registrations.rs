@@ -25,7 +25,8 @@ pub async fn create() -> Page {
 }
 
 /// The answer is the same whether or not the email address already had an account. That is why there
-/// is no `unique` rule here, and why the new player still has to log in.
+/// is no `unique` rule here, and why the new player still has to log in. Someone can still find out by
+/// logging in with the password they just chose. Only verifying email addresses would prevent that.
 pub async fn store(registration: Section<Registration>, Valid(form): Valid<Register>) -> laravel::Result<Redirect> {
     laravel::abort_unless(registration.open, 403)?;
 
