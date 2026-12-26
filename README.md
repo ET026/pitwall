@@ -51,6 +51,10 @@ node .github/scripts/npm-licenses.mjs
 (cd web && npm audit)
 ```
 
+## Security
+
+Found a vulnerability? Report it privately, not in a public issue. [SECURITY.md](SECURITY.md) explains how.
+
 ## Status
 
 Learning project, work in progress. First version planned before the 2027 season starts.
