@@ -32,6 +32,8 @@ docker compose up --detach
 
 The first start builds Pitwall from source, which takes a while (longer on a Pi). Pitwall then runs on <http://localhost:8000>, and starts again whenever Docker does.
 
+Anyone who can open your Pitwall can register. Once everyone has an account, set `REGISTRATION_OPEN=false` in `.env` and run `docker compose up --detach` again to close registration.
+
 To upgrade, run `git pull` and `docker compose up --detach --build`. The database is kept in a Docker volume and survives restarts and upgrades. `docker compose down --volumes` deletes it.
 
 ## Run the tests
