@@ -104,6 +104,18 @@ async fn qualifying_has_the_same_kind_of_result(app: Application) -> laravel::Re
 }
 
 #[laravel::test]
+async fn a_text_instead_of_a_position_is_no_position(app: Application) -> laravel::Result<()> {
+    let _http = openf1_answers(200, include_str!("fixtures/openf1/text_position.json"));
+
+    let results = app.resolve::<OpenF1Client>().await.session_results(11384).await?;
+
+    assert_eq!(results[0].driver_number, 6);
+    assert_eq!(results[0].position, None);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_lap_time_can_be_missing(app: Application) -> laravel::Result<()> {
     let http = openf1_answers(200, include_str!("fixtures/openf1/laps.json"));
 

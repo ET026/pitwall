@@ -8,8 +8,8 @@ use laravel::http::client::{self, Error, Response};
 use laravel::rate_limit::{self, Limit};
 use laravel::task;
 use laravel::time::Timestamp;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 
 use crate::config::services::OpenF1;
 
@@ -24,7 +24,8 @@ const MAX_RETRY_AFTER: Duration = Duration::from_secs(60);
 /// A client that stays within the free tier: 3 requests per second and 30 per minute.
 ///
 /// A call can take minutes, because it waits for its turn and for retries. Use it from a job or a
-/// command, not from a handler. Don't call it inside a database transaction either: other
+/// command, not from a handler. Give the job a `timeout` of at least 5 minutes per call: the default
+/// of 60 seconds stops it before the last retry. Don't call it inside a database transaction either: other
 /// processes would not see that a turn was taken until the commit.
 pub struct OpenF1Client {
     base_url: String,
@@ -213,11 +214,28 @@ pub struct Driver {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SessionResult {
     pub driver_number: u32,
-    /// `None` for a driver who was not classified.
+    /// `None` for a driver who was not classified, also when none of the flags below say why.
+    #[serde(deserialize_with = "numeric_position")]
     pub position: Option<u8>,
     pub dnf: bool,
     pub dns: bool,
     pub dsq: bool,
+}
+
+/// OpenF1 sometimes sends a text, such as `RT` for a driver who retired from qualifying.
+fn numeric_position<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u8>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Position {
+        Number(u8),
+        Text(String),
+    }
+
+    Ok(match Option::deserialize(deserializer)? {
+        Some(Position::Number(position)) => Some(position),
+        Some(Position::Text(text)) => text.parse().ok(),
+        None => None,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
